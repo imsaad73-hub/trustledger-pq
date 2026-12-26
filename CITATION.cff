@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you use this software or its results, please cite the paper below."
+title: "TrustLedger-PQ simulator and results"
+type: software
+license: MIT
+authors:
+  - given-names: Mohamed
+    family-names: AboSelek
+    orcid: "https://orcid.org/0009-0001-5440-9333"
+  - given-names: Mohammed Hashem
+    family-names: Almourish
+  - given-names: Ali N.
+    family-names: Alhejoj
+  - given-names: Ibrahim M.
+    family-names: Darwish
+  - given-names: Loay
+    family-names: Mamdouh
+repository-code: "https://github.com/imsaad73-hub/trustledger-pq"
+preferred-citation:
+  type: article
+  title: "TrustLedger-PQ: Aggregation-Aware Post-Quantum Authentication for Blockchain-Enabled IoT Using Adaptive Merkle Batching"
+  authors:
+    - given-names: Mohamed
+      family-names: AboSelek
+    - given-names: Mohammed Hashem
+      family-names: Almourish
+    - given-names: Ali N.
+      family-names: Alhejoj
+    - given-names: Ibrahim M.
+      family-names: Darwish
+    - given-names: Loay
+      family-names: Mamdouh
+  journal: "IEEE Transactions on Mobile Computing"
+  year: 2026
+  notes: "Submitted"

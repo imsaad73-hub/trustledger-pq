@@ -1,0 +1,8 @@
+numpy>=1.24
+pandas>=2.0
+scipy>=1.10
+matplotlib>=3.7
+cryptography>=41
+# Optional, only for calibrate.py (real post-quantum signatures). Builds the liboqs C library on
+# first import, which needs git, CMake and a C compiler; see README.md.
+# liboqs-python>=0.12
