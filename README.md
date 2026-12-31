@@ -5,7 +5,7 @@ Simulator, calibration data, raw results and figure scripts for the paper
 > M. AboSelek, A. N. Alhejoj, M. Abosaaleek, I. M. Darwish and L. Mamdouh, "TrustLedger-PQ: Burst-tolerant
 > post-quantum authentication for blockchain-enabled IoT with deadline-bounded Merkle batching," manuscript, 2026.
 
-Each GitHub release is archived on Zenodo with its own DOI. The release that matches the submitted paper is v1.3.
+Each GitHub release is archived on Zenodo with its own DOI. The release that matches the submitted paper is v1.3: https://doi.org/10.5281/zenodo.25841655
 
 This version adds the third campaign: a succinct lattice aggregation baseline (LaBRADOR aggregation of Falcon-512
 signatures, campaign N12) and the sample-path check of Theorem 2, the burst-tolerance bound (`bound_check.py`, N13).
