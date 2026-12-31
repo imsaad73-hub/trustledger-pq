@@ -76,3 +76,7 @@ SCHEMES['TWs-0.5'] = dict(SCHEMES['TW-0.5'], att_mode='commit')
 SCHEMES['FIXs-128'] = dict(SCHEMES['FIX-128'], att_mode='commit')
 SCHEMES['TLs-lazy'] = dict(kind='TL', sig='ML-DSA-44', Bobj=64, att_mode='commit', rx_mode='window')
 SCHEMES['TLs-lazy-B256'] = dict(kind='TL', sig='ML-DSA-44', Bobj=256, att_mode='commit', rx_mode='window')
+# Succinct lattice aggregation baseline: devices sign every transaction with Falcon-512; the aggregator proves the batch with LaBRADOR
+SCHEMES['AGG-Falcon512'] = dict(kind='AGG', sig='Falcon-512', Bobj=4096)
+for _t in (0.25, 0.5, 1.0, 2.0):
+    SCHEMES[f'AGG-TW-{_t}'] = dict(kind='AGG', sig='Falcon-512', Bobj=4096, tau=_t)

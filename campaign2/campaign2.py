@@ -65,3 +65,15 @@ if 'N10' in which:   # default scenario and saturation for the window-receipt va
     go('N10a_default', J(['TLs-lazy', 'TLs-lazy-B256'], [dict(MM, T=600, warm=60)], range(1, 31)))
     lams = [500, 1000, 2000, 3000, 5000, 8000]
     go('N10b_throughput', J(['ECDSA-opt', 'TLs-MLDSA44', 'TLs-MLDSA44-B256', fab_star(), 'MTL'], [dict(lam=l, T=60, warm=10) for l in lams], range(1, 4)))
+if 'N11' in which:   # finer capacity grid around each scheme's 1% crossing (5% frame loss)
+    jobs = J(['PT-MLDSA44'], [dict(MM, T=300, warm=30, radio=True, loss=0.05, lam=l) for l in (12, 14, 16, 18, 20, 22)], range(1, 11)) + \
+           J(['TLs-lazy', 'ECDSA-opt'], [dict(MM, T=300, warm=30, radio=True, loss=0.05, lam=l) for l in (225, 250, 275, 300, 325, 350, 375)], range(1, 11)) + \
+           J(['TLs-MLDSA44'], [dict(MM, T=300, warm=30, radio=True, loss=0.05, lam=l) for l in (110, 125, 140, 155, 170, 185)], range(1, 11))
+    go('N11_capacity_fine', jobs)
+if 'N12' in which:   # succinct lattice aggregation of Falcon-512 (LaBRADOR) against TL-H*: default load, deadlines and load sweep
+    A = ['AGG-Falcon512', 'AGG-TW-0.25', 'AGG-TW-0.5', 'AGG-TW-1.0', 'AGG-TW-2.0']
+    go('N12a_agg_default', J(A, [dict(MM, T=600, warm=60)], range(1, 31)) +
+       J(A + ['TLs-MLDSA44'], [dict(MM, T=600, warm=60, D=d) for d in (2.0, 5.0)], range(1, 11)))
+    lams = [5, 20, 50, 100, 200, 500, 1000, 2000]
+    go('N12b_agg_rate', J(A, [dict(lam=l, burst=0.9) for l in lams], range(1, 11)) +
+       J(A + ['TLs-MLDSA44'], [dict(lam=l, burst=0.9, D=5.0) for l in lams], range(1, 11)))

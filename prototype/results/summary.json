@@ -1,0 +1,19 @@
+{
+ "bytes_ratio_hi": 13.1,
+ "ver_ratio_hi": 7.8,
+ "bytes_ratio_400": 13.1,
+ "ver_ratio_400": 7.2,
+ "ver_ratio_100": 4.7,
+ "rate_hi_total": "1,000",
+ "tl_viol_max": 0.9,
+ "pt2000_committed_frac": 82.6,
+ "pt2000_p50": 6.6,
+ "tl2000_viol": 0.02,
+ "tl2000_p95": 0.39,
+ "tl2000_tps": 1992,
+ "bytes_dev_max_pct": 0.9,
+ "bytes_dev_50_pct": -6.3,
+ "p95_dev_min": 4,
+ "p95_dev_max": 22,
+ "sat_sentence_cover": "and at 2,000 transactions per second, above the ledger capacity that per-transaction signatures allow, the baseline missed every deadline while TrustLedger-PQ missed 0.02%."
+}

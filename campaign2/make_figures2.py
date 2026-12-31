@@ -99,9 +99,18 @@ for a_, t in zip(ax, "abc"): letter(a_, t)
 fig.savefig(os.path.join(FIG, "fig15_static_vs_adaptive.png")); plt.close(fig)
 
 # ---------------- Fig. 16: lossy IEEE 802.15.4 radio ----------------
-cap = pd.concat([L("N4b_capacity"), L("N9b_capacity")]); los = pd.concat([L("N4a_loss"), L("N9a_loss")])
+cap = pd.concat([L("N4b_capacity"), L("N9b_capacity"), L("N11_capacity_fine")]); los = pd.concat([L("N4a_loss"), L("N9a_loss")])
 gc = cap.groupby(["scheme", "lam"]).agg(viol=("viol", "mean"), util=("chan_util", "mean")).reset_index()
 gl = los.groupby(["scheme", "loss"]).agg(E=("E_dev_mJ", "mean")).reset_index()
+cross = []      # largest rate meeting 1% violations, and the log-linear crossing between the two grid points around it
+for s_, q in gc.groupby("scheme"):
+    q = q.sort_values("lam"); bad = q[q.viol > 0.01]
+    if bad.empty: continue
+    hi = bad.lam.min(); ok = q[(q.viol <= 0.01) & (q.lam < hi)]
+    if ok.empty: continue
+    lo = ok.lam.max(); a = max(q[q.lam == lo].viol.iloc[0], 1e-5); b = q[q.lam == hi].viol.iloc[0]
+    cross.append(dict(scheme=s_, last_pass=lo, first_fail=hi, crossing=lo + (hi - lo) * (np.log(0.01) - np.log(a)) / (np.log(b) - np.log(a))))
+pd.DataFrame(cross).to_csv(os.path.join(TAB, "radio_capacity_crossing.csv"), index=False); print(pd.DataFrame(cross).round(1).to_string())
 S16 = {"PT-MLDSA65": ("Per-tx ML-DSA-65", "#9E9E9E", "v"), "PT-MLDSA44": ("Per-tx ML-DSA-44", "#4D4D4D", "^"),
        "ECDSA-opt": ("ECDSA P-256, optimised (classical)", "#C9822B", "x"), "TLs-MLDSA44": ("TL-H*, per-tx receipts", "#7FA7DF", "s"),
        "TLs-lazy": ("TL-H*, window receipts", "#1F5FBF", "o")}
@@ -150,4 +159,42 @@ for a_ in ax:
 fig.legend(h, l, loc="upper center", ncol=3, bbox_to_anchor=(0.5, 1.13), handlelength=1.6)
 for a_, t in zip(ax, "abc"): letter(a_, t)
 fig.savefig(os.path.join(FIG, "fig17_mobility_E.png")); plt.close(fig)
+
+# ---------------- Fig. 7 (aggregation baseline) and Tables 5 and 7 of the revised manuscript ----------------
+if os.path.exists(os.path.join(D, "N12b_agg_rate.csv")):
+    b = L("N12b_agg_rate"); b["D"] = b["D"].fillna(1.0)
+    n3 = L("N3_rate"); n3 = n3[(n3.scheme == "TLs-MLDSA44") & (n3.burst == 0.9)].copy(); n3["D"] = 1.0
+    gA = pd.concat([b, n3]).groupby(["scheme", "D", "lam"]).agg(viol=("viol", "mean"), on=("onchain_B", "mean"), val=("val_cpu", "mean")).reset_index()
+    SA = [("TLs-MLDSA44", 1.0, "TL-H* (ML-DSA-44), D = 1 s", "#1F5FBF", "o", "-"),
+          ("AGG-Falcon512", 5.0, "Aggregation, adaptive, D = 5 s", "#4D4D4D", "^", "-"),
+          ("AGG-TW-0.25", 5.0, "Aggregation, 0.25 s window, D = 5 s", "#8C8C8C", "s", "--"),
+          ("AGG-TW-2.0", 5.0, "Aggregation, 2 s window, D = 5 s", "#B5B5B5", "D", ":")]
+    fig, ax = plt.subplots(1, 3, figsize=(7.2, 2.6), gridspec_kw=dict(wspace=0.45))
+    for s_, Dl, nm, c, m, ls in SA:
+        q = gA[(gA.scheme == s_) & (gA.D == Dl)].sort_values("lam")
+        kw = dict(color=c, marker=m, ls=ls, lw=1.5 if s_.startswith("TL") else 1.1, ms=3.5, label=nm)
+        ax[0].plot(q.lam, np.clip(q.viol * 100, 1e-2, 100), **kw); ax[1].plot(q.lam, q.on, **kw); ax[2].plot(q.lam, np.clip(q.val * 100, 1e-2, None), **kw)
+    for a_ in ax:
+        a_.set_xscale("log"); a_.set_yscale("log"); a_.set_xlabel("Rate per aggregator (tx/s)")
+        a_.set_xticks([5, 20, 100, 500, 2000]); a_.set_xticklabels(["5", "20", "100", "500", "2k"]); a_.xaxis.set_minor_formatter(NullFormatter())
+    ax[0].set_ylim(5e-3, 200); ax[0].set_yticks([1e-2, 1e-1, 1, 10, 100]); ax[0].set_yticklabels(["≤0.01", "0.1", "1", "10", "100"])
+    ax[0].set_ylabel("Deadline violations (%)"); ax[0].set_title("Missed deadlines")
+    ax[1].set_ylabel("On-chain bytes per tx"); ax[1].set_title("Ledger bytes"); ax[1].set_yticks([200, 1000, 10000, 50000]); ax[1].set_yticklabels(["200", "1k", "10k", "50k"])
+    ax[2].set_ylabel("Validator CPU (%)"); ax[2].set_title("Verification load"); ax[2].set_ylim(5e-3, 100)
+    ax[2].set_yticks([1e-2, 1e-1, 1, 10, 100]); ax[2].set_yticklabels(["≤0.01", "0.1", "1", "10", "100"])
+    for a_, t in zip(ax, "abc"): letter(a_, t)
+    h, l = ax[0].get_legend_handles_labels(); fig.legend(h, l, loc="upper center", ncol=2, bbox_to_anchor=(0.5, 1.17))
+    fig.savefig(os.path.join(FIG, "fig_agg.png")); plt.close(fig)
+    a = L("N12a_agg_default"); a["D"] = a["D"].fillna(1.0)
+    n2t = L("N2_default"); n2t["D"] = n2t["D"].fillna(1.0); n2t = n2t[n2t.scheme == "TLs-MLDSA44"]
+    pd.concat([n2t, a]).groupby(["scheme", "D"], sort=False).agg(seeds=("seed", "size"), batch=("B_txw", "mean"), onchain_B=("onchain_B", "mean"),
+        viol_pct=("viol", lambda x: 100 * x.mean()), committed_pct=("committed_frac", lambda x: 100 * x.mean()), val_cpu_pct=("val_cpu", lambda x: 100 * x.mean()),
+        dev_mJ=("E_dev_mJ", "mean")).round(4).to_csv(os.path.join(TAB, "table7_aggregation.csv"))
+if os.path.exists(os.path.join(D, "N13_bound_check.csv")):
+    bc = L("N13_bound_check")
+    bc["S_over_bound"] = bc.S_max / bc.S_bound
+    bc["sigma_tol_dmax"] = bc.B_design * (0.5 - bc.dup_p999) / bc.w_design - bc.r * bc.tau_max
+    bc.groupby(["scheme", "D", "lam", "burst"], sort=False).agg(w_ms=("w_design", lambda x: 1e3 * np.median(x)), B=("B_design", "median"),
+        sigma=("sigma", "median"), sigma_tol=("sigma_tol_dmax", "median"), signer_bound_ok=("S_ok_frac", "min"), S_over_bound_max=("S_over_bound", "max"),
+        viol_pct=("viol", lambda x: 100 * np.mean(x))).round(4).to_csv(os.path.join(TAB, "table5_theorem2.csv"))
 print("figures and tables written to", FIG, "and", TAB)

@@ -16,6 +16,13 @@ ATTEST_FIX = 48
 ATTEST_COMMIT = 56   # dev_id(8) + first/last seq(16) + H(attestation)(32)
 MTL_HDR = 16       # MTL condensed-signature header: series id + index
 WIN_RECEIPT = 96   # header ref(32) + root ref(32) + first/last seq(16) + window MAC(16); plus a 1-bit-per-tx commit bitmap
+# Succinct lattice aggregation of per-transaction Falcon-512 signatures (LaBRADOR, via the LaZer library).
+# Proof size: 73.5 KB for 1,024 signatures (Lyubashevsky, Seiler, Steuer, CCS 2024, Table 2); it varies little with N.
+# Prover and verifier times: least-squares lines through the LaZer measurements for 100, 1,000 and 10,000 signatures
+# (prover 0.102 / 0.590 / 5.56 s; verifier 0.081 / 0.396 / 3.22 s; single thread with AVX-512).
+AGG_PROOF = 73.5 * 1024
+def agg_prove(n): return 0.04278 + 0.00055168 * n
+def agg_verify(n): return 0.06411 + 0.00031574 * n
 
 def step_factor(P, t):
     st = P.get('step')
@@ -122,7 +129,7 @@ def run_one(seed, P):
     agg_work_total = 0.0
     lost_c = []
     radio_on = P.get('radio', False)
-    att_on = kind != 'PT' and P.get('attest', True)
+    att_on = kind not in ('PT', 'AGG') and P.get('attest', True)
     ATT_UP = sdev + ATTEST_FIX
     att_chain = ATT_UP if sch.get('att_mode', P.get('att_mode', 'onchain')) == 'onchain' else ATTEST_COMMIT
     E = P['E']; cpb = C['sha_cpb']
@@ -149,7 +156,7 @@ def run_one(seed, P):
                 inint = (j >= 0) & (c[ix] < hs[np.maximum(j, 0)] + P['ho_dur'])
                 ready[ix[inint]] = hs[j[inint]] + P['ho_dur']
         # ---- device processing ----
-        if kind == 'PT':
+        if kind in ('PT', 'AGG'):
             s = C['dev_sign_s'][sig]
             sent = np.empty_like(ready)
             for dv in range(nd):
@@ -160,7 +167,7 @@ def run_one(seed, P):
             ready = sent
             up = np.full(c.size, S_tx + C['sig_bytes'][sig]); down = np.full(c.size, RECEIPT)
             cyc = C['dev_cycles'][sig]['sign'] + S_tx * cpb
-            n_att_dev = np.zeros(nd, int)
+            n_att_dev = np.zeros(nd, int); att_rate = 0.0
         else:
             up = np.full(c.size, S_tx + MAC)
             down = np.full(c.size, RECEIPT + S_IDX + H * P.get('rx_depth', 6))
@@ -261,14 +268,15 @@ def run_one(seed, P):
             continue
         P.setdefault('_aggs', []).append(dict(a=a, c=c, rng=rg, i=0, uid0=None, AR=AR))
     # ---------- adaptive aggregators (TL, TL_NOADAPT, TL_NODL) in block-slot lockstep ----------
-    if kind in ('TL', 'TL_NOADAPT', 'TL_NODL', 'FAB', 'MTL'):
+    if kind in ('TL', 'TL_NOADAPT', 'TL_NODL', 'FAB', 'MTL', 'AGG'):
         aggs = P.pop('_aggs')
+        if P.get('log') is not None: P['arr0'] = aggs[0]['a'].copy(); P['cre0'] = aggs[0]['c'].copy()
         K = P['ctrl']
         Bobj = sch.get('Bobj', 64); Bmax = P['B_max']
         Bmem = int(P['M_G'] // (S_tx + H))
         Tfix0 = P['Tfix_nominal']
         for A in aggs:
-            A.update(lam=None, delta=K['delta0'], Tfix=Tfix0, next_ctrl=0.0, done=0.0,
+            A.update(lam=None, delta=K['delta0'], Tfix=Tfix0, next_ctrl=0.0, done=0.0, Ts=(agg_prove(1) if kind == 'AGG' else None),
                      units=[], vis=[], lmax=[], fixobs=[], grp=np.full(A['a'].size, -1))
         unit_info = {}   # uid -> (agg index, start, end, close)
         for k in range(nslots):
@@ -297,10 +305,13 @@ def run_one(seed, P):
                         tau = max(0.0, D - Tfix0 - K['delta0']); B = Bobj
                     elif kind == 'FAB':
                         tau = sch['tau']; B = sch['B']
+                    elif kind == 'AGG' and 'tau' in sch:   # static time-window aggregation
+                        tau = sch['tau']; B = sch.get('B', Bmax)
                     else:
-                        tau = max(K.get('tau_min', 0.02), CAL['sign_host'][sig] / K.get('rho_max', 0.8), D - A['Tfix'] - A['delta'])   # floors: overload collapse; signer stability
+                        Ts = A['Ts'] if kind == 'AGG' else CAL['sign_host'][sig]   # AGG: proving time of the last batch
+                        tau = max(K.get('tau_min', 0.02), Ts / K.get('rho_max', 0.8), D - A['Tfix'] - A['delta'])   # floors: overload collapse; signer stability
                         B = min(Bmem, Bobj, math.floor((A['lam'] or 0) * tau) + 1)
-                        B_lo = math.ceil((A['lam'] or 0) * CAL['sign_host'][sig] / K.get('rho_max', 0.8))   # signer stability floor (Eq. 9 second term)
+                        B_lo = math.ceil((A['lam'] or 0) * Ts / K.get('rho_max', 0.8))   # signer stability floor (Eq. 9 second term)
                         B = int(np.clip(max(B, B_lo), 1, Bmax))
                     ic = i + B - 1
                     if kind == 'TL_NODL':
@@ -312,14 +323,20 @@ def run_one(seed, P):
                         else: idx, close = min(it, n - 1), t0 + tau
                     if close >= send: break
                     Bn = idx - i + 1
-                    work = CAL['sign_host'][sig] + (2 * Bn - 1) * th + Bn * 2 * th
-                    A['done'] = max(close, A['done']) + work
+                    if kind == 'AGG':
+                        work = agg_prove(Bn) + Bn * th; A['Ts'] = agg_prove(Bn)
+                    else:
+                        work = CAL['sign_host'][sig] + (2 * Bn - 1) * th + Bn * 2 * th
+                    sig_start = max(close, A['done'])
+                    A['done'] = sig_start + work
                     agg_work_total += work
                     larr = A['done'] + lognorm(A['rng'], P['d_agg'], 0.5, 1)[0] * step_factor(P, A['done'])
-                    if gi == 0 and P.get('log') is not None: P['log'].append((t0, Bn, B, A['lam'] or 0.0, tau, A['delta'], close - t0))
+                    if gi == 0 and P.get('log') is not None: P['log'].append((t0, Bn, B, A['lam'] or 0.0, tau, A['delta'], close - t0, close, A['done'], work, uid))
                     nb = Bn * S_tx + CAL['sig_bytes'][sig] + S_HDR + Bn * A['AR'] * att_chain
                     if kind == 'MTL': nb += Bn * (MTL_HDR + H * math.ceil(math.log2(max(Bn, 1))))
                     vw = CAL['ver_host'][sig] + (2 * Bn - 1) * th + Bn * A['AR'] * CAL['ver_host'][DS] + Bn * th
+                    if kind == 'AGG':   # one succinct proof replaces the Bn Falcon signatures; no Merkle tree, no attestations
+                        nb = Bn * S_tx + AGG_PROOF + S_HDR; vw = agg_verify(Bn) + Bn * th
                     st['nb_sum'] += nb; st['nb_tx'] += Bn
                     led.add([uid], [larr], [nb], [vw])
                     A['grp'][i:idx + 1] = uid
@@ -355,6 +372,7 @@ def run_one(seed, P):
         kk = np.fromiter(led.unit_commit.keys(), int); vv = np.fromiter(led.unit_commit.values(), float)
         ucommit[kk] = vv
     lat = np.where(u >= 0, ucommit[np.clip(u, 0, None)], np.inf) - c
+    if P.get('log') is not None: P['ucommit'] = ucommit.copy()
     m = (c >= warm) & (c < T)
     L = lat[m]
     L = np.where(np.isfinite(L), L, 1e9)
