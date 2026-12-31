@@ -15,7 +15,7 @@ authors:
     family-names: Darwish
   - given-names: Loay
     family-names: Mamdouh
-version: "1.2"
+version: "1.3"
 repository-code: "https://github.com/imsaad73-hub/trustledger-pq"
 preferred-citation:
   type: unpublished
